@@ -1,9 +1,12 @@
-### Combined Q plots
+### Combined discharge 2015-2022 ###
+## Plot & export compiled data
+
 library(here)
 library(tidyr)
 library(dplyr)
 library(ggplot2)
 library(scales)
+library(purrr)
 
 Q.2015 <- read.csv(here("Predicted_Discharge/2015/Predicted_Q_2015.csv"))
 names(Q.2015) <- c(NA, "Site", "Q", "DateTime")
@@ -138,4 +141,26 @@ Q.dat.cum %>% filter(Year %in% c("2019", "2020", "2021", "2022")) %>% ggplot(aes
 
 ggsave("Cumulative Q by catch size by site.png", width = 8, height = 6)
 
+######################################################
+### Compile all years into single file for archive ###
+######################################################
+Qfiles <- list.files(path = here("Predicted_Discharge"),
+                      pattern = "^.*?Q_20.*\\.csv$",
+                      recursive = TRUE,
+                      full.names = TRUE) %>%
+          discard(., ~ grepl("_gapfill", .x)) %>% 
+          discard(., ~ grepl("FRCH", .x))
 
+Qall <- lapply(Qfiles, read.csv)
+
+# match name of datetime column
+Qall <- map(Qall, ~.x %>% rename_with(~ "DateTimeAK", matches("DateTime")))
+
+# Single dataframe & format datetime
+Qyr <- bind_rows(Qall) %>%
+       #select(-c(X, DateTime)) %>%
+       select(-X) %>%
+       mutate(DateTimeAK = as.POSIXct(DateTimeAK, format = "%Y-%m-%d %H:%M:%S"))
+  
+# Export
+write.csv(Qyr, here("Predicted_Discharge", "Discharge_2015_2022.csv"), row.names = FALSE)
